@@ -21,8 +21,12 @@ button{font:inherit;color:var(--ink);background:var(--btn);border:0;border-radiu
 button:focus-visible,input:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header h1{margin:0;font-size:1.7rem;font-weight:500}
-#mic{padding:14px 18px;font-size:1.15rem;color:var(--red)}
-#mic.on{color:var(--lime)}
+#mic{display:block;margin:0 auto;padding:22px 34px;font-size:1.5rem;font-weight:600;background:var(--lime);color:#10240a;border-radius:18px}
+#stop{display:none;margin:10px auto 0;padding:8px 18px;font-size:1rem;color:var(--muted);background:none}
+body.run #mic{display:none}
+body.run #stop{display:block}
+body:not(.run) #bigwrap,body:not(.run) #tf,body:not(.run) #det,body:not(.run) #status{display:none}
+#bigwrap{min-height:min(44vw,250px)}
 .strings{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
 .strings button{padding:10px 2px;background:var(--green);font-size:1.4rem;font-weight:600;line-height:1.15}
 .strings button small{display:block;font-size:.72rem;font-weight:400;opacity:.85}
@@ -30,14 +34,14 @@ header h1{margin:0;font-size:1.7rem;font-weight:500}
 .gauge{position:relative;background:var(--p1);border-radius:18px 18px 0 0;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 0;font-size:1.2rem}
 #gear{background:none;font-size:1.7rem;padding:0 4px;color:var(--muted)}
-#tf{position:absolute;top:44px;left:0;right:0;text-align:center;color:var(--blue);font-size:1rem}
+#tf{color:var(--blue);font-size:1.15rem;min-height:1.4em}
 svg{display:block;width:100%;height:auto;margin-top:-6px}
 .cbox{position:absolute;right:7%;bottom:12px;border:2px solid #4b6694;background:#374a6b;color:var(--blue);border-radius:6px;padding:2px 16px;font-size:2.2rem;min-width:7.2rem;text-align:center;font-variant-numeric:tabular-nums}
 .ends{position:absolute;left:14px;right:14px;bottom:8px;display:flex;justify-content:space-between;color:var(--blue);font-size:.9rem;pointer-events:none}
 .bar{height:22px;background:var(--p2);position:relative}
 .bar i{position:absolute;left:50%;top:0;width:34%;height:100%;transform:translateX(-50%);background:var(--grid);transition:background .15s}
 .bar i.ok{background:var(--lime)}
-.big{background:var(--p2);text-align:center;padding:6px 0 16px;position:relative}
+.big{background:var(--p2);text-align:center;padding:6px 0 16px;position:relative;min-height:min(70vw,360px);display:flex;flex-direction:column;justify-content:center}
 #bl{font-size:min(44vw,250px);line-height:1;font-weight:400}
 #bs{font-size:min(14vw,80px);vertical-align:top;position:relative;top:.15em}
 #bo{font-size:min(10vw,56px);color:var(--muted);vertical-align:baseline}
@@ -61,13 +65,11 @@ canvas{display:block;width:100%;height:170px}
 <main>
   <header>
     <h1>Stroik</h1>
-    <button id="mic">● Włącz</button>
   </header>
   <div class="strings" id="strings"></div>
 
   <div class="gauge" id="gauge">
     <div class="top"><span id="a4lbl">A4 = 440 Hz</span><button id="gear" aria-label="Ustawienia">⚙</button></div>
-    <div id="tf"></div>
     <svg viewBox="0 0 400 200" role="img" aria-label="Wskazówka odchylenia w centach">
       <path id="wedge" fill="rgba(110,160,190,.18)"/>
       <g id="ticks"></g>
@@ -78,9 +80,12 @@ canvas{display:block;width:100%;height:170px}
   </div>
   <div class="bar"><i id="bari"></i></div>
   <div class="big">
-    <div id="bigwrap" class="gl"><span id="bl">–</span><sup id="bs"></sup><sub id="bo"></sub></div>
+    <button id="mic">Włącz mikrofon</button>
+    <div id="bigwrap" class="gl"><span id="bl"></span><sup id="bs"></sup><sub id="bo"></sub></div>
+    <div id="tf"></div>
     <div id="det">Zagraj dźwięk</div>
     <div id="status" aria-live="polite"></div>
+    <button id="stop">Wyłącz mikrofon</button>
   </div>
   <div class="hist"><canvas id="hist" aria-label="Wykres intonacji w czasie"></canvas></div>
   <p id="msg" role="alert"></p>
@@ -180,7 +185,7 @@ canvas{display:block;width:100%;height:170px}
     var kids=sb.children;
     if(!fr){
       $("gauge").classList.add("idle");$("bigwrap").classList.add("idle");
-      $("bl").textContent="–";$("bs").textContent="";$("bo").textContent="";
+      $("bl").textContent="";$("bs").textContent="";$("bo").textContent="";
       $("cbox").textContent="–";$("tf").textContent="";$("lo").textContent="";$("hi").textContent="";
       $("det").textContent=running?"Zagraj dźwięk":"Włącz mikrofon";$("status").textContent="";
       $("bari").className="";$("needle").style.transform="rotate(0deg)";
@@ -250,9 +255,8 @@ canvas{display:block;width:100%;height:170px}
     requestAnimationFrame(loop);
   }
 
-  $("mic").onclick=function(){
-    var btn=this;
-    if(running){running=false;btn.textContent="● Włącz";btn.classList.remove("on");show(0);return}
+  function toggleMic(){
+    if(running){running=false;document.body.classList.remove("run");show(0);return}
     $("msg").textContent="";
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
       $("msg").textContent="Ta przeglądarka nie daje dostępu do mikrofonu. Otwórz stronę przez HTTPS w Safari lub Chrome.";return;
@@ -263,7 +267,7 @@ canvas{display:block;width:100%;height:170px}
       var src=ctx.createMediaStreamSource(stream);
       analyser=ctx.createAnalyser();analyser.fftSize=4096;
       buf=new Float32Array(analyser.fftSize);src.connect(analyser);
-      running=true;btn.textContent="■ Stop";btn.classList.add("on");show(0);loop();
+      running=true;document.body.classList.add("run");show(0);loop();
     }).catch(function(e){
       var framed=false;try{framed=window.self!==window.top}catch(x){framed=true}
       var t="Brak dostępu do mikrofonu ("+(e&&e.name?e.name:"nieznany błąd")+").";
@@ -273,7 +277,8 @@ canvas{display:block;width:100%;height:170px}
       else if(e&&e.name==="NotReadableError")t+=" Mikrofon używa inna aplikacja.";
       $("msg").textContent=t;
     });
-  };
+  }
+  $("mic").onclick=toggleMic;$("stop").onclick=toggleMic;
   show(0);
 })();
 </script>
