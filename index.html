@@ -88,7 +88,7 @@ canvas{display:block;width:100%;height:170px}
 <body>
 <main>
   <header>
-    <nav class="tabs"><button id="tT" class="on">Stroik</button><button id="tM">Metronom</button></nav>
+    <nav class="tabs"><button id="tT" class="on">Stroik</button><button id="tM">Metronom</button><button id="tG">Gra</button></nav>
   </header>
   <div id="vT">
   <div class="strings" id="strings"></div>
@@ -147,6 +147,30 @@ canvas{display:block;width:100%;height:170px}
       </div>
     </div>
     <p class="hint">W 6/8 tempo liczone jest w ósemkach. Jeśli nie słychać dźwięku, sprawdź przełącznik trybu cichego i głośność.</p>
+  </div>
+
+  <div id="vG" hidden>
+    <div class="card">
+      <label for="songSel">Utwór / ćwiczenie</label>
+      <select id="songSel" style="width:100%;padding:10px;border-radius:10px;background:var(--btn);color:var(--ink);border:1px solid var(--grid);font:inherit;margin-top:6px"></select>
+    </div>
+    <div class="mp" id="gameBox">
+      <div id="gStatus" style="color:var(--muted);font-size:1.1rem">Wybierz utwór i naciśnij Start</div>
+      <div id="gTarget" style="font-size:min(30vw,140px);font-weight:500;line-height:1;margin:12px 0">–</div>
+      <div id="gHint" style="min-height:2.4em;font-size:1.2rem;font-weight:600"> </div>
+      <div id="gProgress" style="color:var(--muted);font-size:.95rem;margin-top:8px"> </div>
+    </div>
+    <div class="seg" style="margin-top:10px">
+      <button id="gStart" class="on">Start gry</button>
+      <button id="gSkip">Pomiń nutę</button>
+      <button id="gReset">Od nowa</button>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span>Punkty</span><b id="gScore" style="font-size:1.4rem">0</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span>Seria</span><b id="gStreak">0</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span>Postęp</span><b id="gProg">0 / 0</b></div>
+    </div>
+    <p class="hint">Gra słucha mikrofonu i sprawdza, czy grasz odpowiednią nutę. Gdy nuta jest za niska — przesuń palec wyżej (bliżej mostka); gdy za wysoka — niżej (bliżej gryfu). Tolerancja: ±25 centów.</p>
   </div>
 </main>
 <script>
@@ -301,6 +325,7 @@ canvas{display:block;width:100%;height:170px}
         hist.push(fr);if(hist.length>5)hist.shift();
         var m=hist.slice().sort(function(a,b){return a-b})[hist.length>>1];
         silent=0;show(m);
+        if(game.running) gameTick(m);
       }
     }else if(++silent>25){hist=[];show(0);var t=Date.now();if(t-lastPush>=50){lastPush=t;H.push(null);if(H.length>NH)H.shift();draw()}}
     requestAnimationFrame(loop);
@@ -398,13 +423,106 @@ canvas{display:block;width:100%;height:170px}
     if(tapT.length>=2)setBpm(60000/((tapT[tapT.length-1]-tapT[0])/(tapT.length-1)));
   };
   setBpm(80);buildSigs();buildDots();
-  function view(m){
-    var met=m==="m";
-    $("vT").hidden=met;$("vM").hidden=!met;
-    $("tT").classList.toggle("on",!met);$("tM").classList.toggle("on",met);
-    if(met){if(running)toggleMic()}else{stopMetro();draw()}
+
+  // ===== Gra / walidator =====
+  var SONGS=[
+    {name:"Skala G (struna G)", notes:["G3","A3","B3","C4","D4","E4","F#4","G4"]},
+    {name:"Skala D (struna D)", notes:["D4","E4","F#4","G4","A4","B4","C#5","D5"]},
+    {name:"Skala A (struna A)", notes:["A4","B4","C#5","D5","E5","F#5","G#5","A5"]},
+    {name:"Twinkle, Twinkle", notes:["C4","C4","G4","G4","A4","A4","G4","F4","F4","E4","E4","D4","D4","C4","G4","G4","F4","F4","E4","E4","D4","G4","G4","F4","F4","E4","E4","D4","C4","C4","G4","G4","A4","A4","G4","F4","F4","E4","E4","D4","D4","C4"]},
+    {name:"Mary Had a Little Lamb", notes:["E4","D4","C4","D4","E4","E4","E4","D4","D4","D4","E4","G4","G4","E4","D4","C4","D4","E4","E4","E4","E4","D4","D4","E4","D4","C4"]},
+    {name:"Ode to Joy", notes:["E4","E4","F4","G4","G4","F4","E4","D4","C4","C4","D4","E4","E4","D4","D4","E4","E4","F4","G4","G4","F4","E4","D4","C4","C4","D4","E4","D4","C4","C4"]}
+  ];
+  function noteSemi(name){
+    var m=name.match(/^([A-G]#?)(-?\d+)$/);var idx=NAMES.indexOf(m[1]);var oct=+m[2];
+    var midi=(oct+1)*12+idx;return midi-69;
   }
-  $("tT").onclick=function(){view("t")};$("tM").onclick=function(){view("m")};
+  function semiName(semi){
+    var midi=semi+69;return NAMES[midi%12]+(Math.floor(midi/12)-1);
+  }
+  var game={running:false,song:0,idx:0,score:0,streak:0,stable:0,lastSemi:null,cooldown:0};
+  function populateSongs(){
+    var s=$("songSel");s.innerHTML="";
+    SONGS.forEach(function(sg,i){var o=document.createElement("option");o.value=i;o.textContent=sg.name;s.appendChild(o)});
+  }
+  populateSongs();
+  function renderGame(){
+    var notes=SONGS[game.song].notes;
+    $("gScore").textContent=game.score;
+    $("gStreak").textContent=game.streak;
+    $("gProg").textContent=Math.min(game.idx,notes.length)+" / "+notes.length;
+    if(!game.running && game.idx===0 && game.score===0){
+      $("gStatus").textContent="Wybierz utwór i naciśnij Start";
+      $("gTarget").textContent="–";$("gHint").textContent=" ";$("gHint").style.color="var(--muted)";return;
+    }
+    if(game.idx>=notes.length){
+      $("gStatus").textContent="Ukończono!";
+      $("gTarget").textContent="✓";
+      $("gHint").textContent="Brawo! Wynik: "+game.score;$("gHint").style.color="var(--lime)";return;
+    }
+    $("gStatus").textContent=SONGS[game.song].name;
+    $("gTarget").textContent=notes[game.idx];
+  }
+  function playBeep(freq){
+    try{
+      if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+      if(ctx.state==="suspended")ctx.resume();
+      var o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;
+      o.type="sine";o.frequency.value=freq||880;
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.18);
+      o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.2);
+    }catch(e){}
+  }
+  function gameStart(){
+    if(!running){toggleMic();setTimeout(function(){if(running)gameStart();},900);return;}
+    game.song=+$("songSel").value;
+    game.idx=0;game.score=0;game.streak=0;game.stable=0;game.lastSemi=null;game.cooldown=0;
+    game.running=true;renderGame();
+    $("gStart").textContent="Stop";$("gStart").classList.remove("on");
+  }
+  function gameStop(){game.running=false;renderGame();$("gStart").textContent="Start gry";$("gStart").classList.add("on");}
+  function gameTick(freq){
+    if(!game.running)return;
+    var notes=SONGS[game.song].notes;
+    if(game.idx>=notes.length){game.running=false;renderGame();$("gStart").textContent="Start gry";$("gStart").classList.add("on");return;}
+    if(!freq||freq<=0){game.stable=0;game.lastSemi=null;return;}
+    var target=notes[game.idx];
+    var tSemi=noteSemi(target);
+    var detSemi=69+12*Math.log2(freq/A4);
+    var detRound=Math.round(detSemi);
+    var cents=(detSemi-tSemi)*100;
+    if(game.lastSemi===detRound)game.stable++;else{game.stable=1;game.lastSemi=detRound;}
+    var hint=$("gHint");
+    if(Math.abs(cents)<=10){hint.textContent="Dobrze! Trzymaj intonację ✓";hint.style.color="var(--lime)";}
+    else if(cents<0){hint.textContent="Za nisko ("+Math.round(cents)+"¢) — palec wyżej";hint.style.color="#f0c04a";}
+    else{hint.textContent="Za wysoko (+"+Math.round(cents)+"¢) — palec niżej";hint.style.color="#f0c04a";}
+    $("gTarget").textContent=target+"  ("+semiName(detRound)+")";
+    if(game.cooldown>0){game.cooldown--;return;}
+    if(game.stable>=6 && Math.abs(cents)<=25){
+      game.score+=10+(Math.abs(cents)<=10?5:0);
+      game.streak++;
+      game.cooldown=12;
+      game.idx++;
+      game.stable=0;game.lastSemi=null;
+      playBeep(988);
+      renderGame();
+    }
+  }
+  $("gStart").onclick=function(){if(game.running)gameStop();else gameStart();};
+  $("gSkip").onclick=function(){if(!game.running)return;game.idx++;game.stable=0;game.lastSemi=null;game.streak=0;renderGame();};
+  $("gReset").onclick=function(){game.running=false;game.idx=0;game.score=0;game.streak=0;game.stable=0;game.lastSemi=null;game.cooldown=0;renderGame();$("gStart").textContent="Start gry";$("gStart").classList.add("on");};
+  // keep start button label in sync
+  var _origGameStart=gameStart;
+
+  function view(m){
+    var met=m==="m",gra=m==="g";
+    $("vT").hidden=met||gra;$("vM").hidden=!met;$("vG").hidden=!gra;
+    $("tT").classList.toggle("on",!met&&!gra);$("tM").classList.toggle("on",met);$("tG").classList.toggle("on",gra);
+    if(met){if(running)toggleMic();game.running=false;renderGame()}
+    else if(gra){stopMetro()}
+    else{stopMetro();draw();game.running=false;renderGame()}
+  }
+  $("tT").onclick=function(){view("t")};$("tM").onclick=function(){view("m")};$("tG").onclick=function(){view("g")};
   show(0);
 })();
 </script>
