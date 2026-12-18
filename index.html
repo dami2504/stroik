@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Stroik do skrzypiec</title>
-<meta name="claude:search" content="Ciemny stroik do skrzypiec w przeglądarce. Słucha mikrofonu, rozpoznaje dźwięk i pokazuje łuk ze skalą w centach, czerwoną wskazówkę, wielką literę nuty oraz wykres historii intonacji. Ma tryb skrzypcowy (G, D, A, E) i chromatyczny, dźwięki wzorcowe i regulację kamertonu A.">
+<title>Stroik i metronom do skrzypiec</title>
+<meta name="claude:search" content="Ciemny stroik do skrzypiec w przeglądarce. Słucha mikrofonu, rozpoznaje dźwięk i pokazuje łuk ze skalą w centach, czerwoną wskazówkę, wielką literę nuty oraz wykres historii intonacji. Ma tryb skrzypcowy (G, D, A, E) i chromatyczny, dźwięki wzorcowe i regulację kamertonu A. Zawiera też metronom z regulacją tempa, metrum, wystukiwaniem tempa i stopniowym przyspieszaniem.">
 <style>
 :root{
   --bg:#000; --p1:#2a313c; --p2:#3b4554; --btn:#262b33; --ink:#fff; --muted:#8fa0b5;
@@ -58,14 +58,39 @@ canvas{display:block;width:100%;height:170px}
 .seg button{flex:1;padding:10px}
 .seg button.on{background:var(--blue);color:#06142b;font-weight:600}
 .hint{color:var(--muted);font-size:.85rem;margin:12px 4px 0}
+.tabs{display:flex;gap:8px;width:100%}
+.tabs button{flex:1;padding:12px;font-size:1.1rem;background:var(--btn);color:var(--muted)}
+.tabs button.on{background:var(--blue);color:#06142b;font-weight:600}
+[hidden]{display:none!important}
+.card{background:var(--p1);border-radius:14px;padding:14px;margin-top:10px}
+.mp{background:var(--p2);border-radius:18px;padding:16px 12px 18px;text-align:center;margin-top:10px}
+#mName{color:var(--blue);font-size:1.2rem}
+.bpmrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
+.rb{width:72px;height:72px;font-size:2.4rem;line-height:1;background:var(--btn);padding:0}
+.bpm b{font-size:min(26vw,130px);font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
+.bpm span{display:block;color:var(--muted);font-size:1.1rem;margin-top:-4px}
+.mp input[type=range]{width:100%;margin:6px 0 14px}
+.dots{display:flex;justify-content:center;align-items:center;gap:12px;min-height:34px}
+.dots span{width:26px;height:26px;border-radius:50%;background:var(--grid)}
+.dots span.a{width:32px;height:32px}
+.dots span.on{background:var(--blue)}
+.dots span.a.on{background:var(--lime)}
+.go{display:block;width:100%;margin-top:10px;padding:20px;font-size:1.6rem;font-weight:600;background:var(--lime);color:#10240a;border-radius:18px}
+.go.run{background:var(--red);color:#fff}
+#mTap{width:100%;padding:16px;font-size:1.15rem;margin-top:10px}
+.chk{display:flex;align-items:center;gap:10px;font-size:1.05rem}
+.chk input{width:22px;height:22px;flex:none}
+.acc{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:10px;color:var(--muted);align-items:center}
+.acc input{width:4.5rem;background:var(--btn);color:var(--ink);border:1px solid var(--grid);border-radius:8px;padding:8px;font:inherit;text-align:center}
 .idle .gl{opacity:.35}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Stroik</h1>
+    <nav class="tabs"><button id="tT" class="on">Stroik</button><button id="tM">Metronom</button></nav>
   </header>
+  <div id="vT">
   <div class="strings" id="strings"></div>
 
   <div class="gauge" id="gauge">
@@ -97,6 +122,32 @@ canvas{display:block;width:100%;height:170px}
     </div>
   </div>
   <p class="hint">Dotknij struny, żeby usłyszeć dźwięk wzorcowy. Zielone ticki na skali to ±10 centów, zielony pasek pod łukiem to ±5 centów (czysto).</p>
+  </div>
+
+  <div id="vM" hidden>
+    <div class="mp">
+      <div id="mName">Andante</div>
+      <div class="bpmrow">
+        <button class="rb" id="mMinus" aria-label="Wolniej">−</button>
+        <div class="bpm"><b id="mBpm">80</b><span>BPM</span></div>
+        <button class="rb" id="mPlus" aria-label="Szybciej">+</button>
+      </div>
+      <input id="mSlider" type="range" min="30" max="240" value="80" aria-label="Tempo">
+      <div class="dots" id="mDots"></div>
+    </div>
+    <div class="seg" id="mSig" role="group" aria-label="Metrum" style="margin-top:10px"></div>
+    <button class="go" id="mGo">Start</button>
+    <button id="mTap">Wystukaj tempo</button>
+    <div class="card">
+      <label class="chk"><input type="checkbox" id="aOn">Stopniowe przyspieszanie</label>
+      <div class="acc">
+        <label>o <input id="aStep" type="number" min="1" max="20" value="4"> BPM</label>
+        <label>co <input id="aBars" type="number" min="1" max="32" value="4"> taktów</label>
+        <label>do <input id="aMax" type="number" min="40" max="240" value="120"> BPM</label>
+      </div>
+    </div>
+    <p class="hint">W 6/8 tempo liczone jest w ósemkach. Jeśli nie słychać dźwięku, sprawdź przełącznik trybu cichego i głośność.</p>
+  </div>
 </main>
 <script>
 (function(){
@@ -279,6 +330,81 @@ canvas{display:block;width:100%;height:170px}
     });
   }
   $("mic").onclick=toggleMic;$("stop").onclick=toggleMic;
+
+  // ===== Metronom =====
+  var SIGS=[{t:"2/4",n:2,m:[]},{t:"3/4",n:3,m:[]},{t:"4/4",n:4,m:[2]},{t:"6/8",n:6,m:[3]}];
+  var M={bpm:80,sig:2,run:false,next:0,beat:0,bar:0,timer:null,q:[],raf:0},tapT=[],wl=null;
+  function tempoName(b){return b<40?"Grave":b<60?"Largo":b<66?"Larghetto":b<76?"Adagio":b<108?"Andante":b<120?"Moderato":b<156?"Allegro":b<176?"Vivace":"Presto"}
+  function setBpm(v){M.bpm=Math.max(30,Math.min(240,Math.round(v)));$("mBpm").textContent=M.bpm;$("mSlider").value=M.bpm;$("mName").textContent=tempoName(M.bpm)}
+  function buildDots(){var d=$("mDots");d.innerHTML="";for(var i=0;i<SIGS[M.sig].n;i++){var s=document.createElement("span");if(i===0)s.className="a";d.appendChild(s)}}
+  function buildSigs(){
+    var b=$("mSig");
+    SIGS.forEach(function(s,i){
+      var x=document.createElement("button");x.textContent=s.t;x.className=i===M.sig?"on":"";
+      x.onclick=function(){M.sig=i;M.beat=0;[].forEach.call(b.children,function(k,j){k.classList.toggle("on",j===i)});buildDots()};
+      b.appendChild(x);
+    });
+  }
+  function click(t,beat){
+    var s=SIGS[M.sig],lvl=beat===0?2:(s.m.indexOf(beat)>=0?1:0),o=ctx.createOscillator(),g=ctx.createGain();
+    o.type="triangle";o.frequency.value=[1000,1300,1800][lvl];
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime([.5,.65,.9][lvl],t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.06);
+    o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.08);
+  }
+  function aval(id,mn,mx,def){var v=parseInt($(id).value,10);if(isNaN(v))v=def;return Math.max(mn,Math.min(mx,v))}
+  function sched(){
+    while(M.next<ctx.currentTime+.12){
+      var s=SIGS[M.sig];click(M.next,M.beat);M.q.push({t:M.next,b:M.beat});
+      M.next+=60/M.bpm;M.beat++;
+      if(M.beat>=s.n){
+        M.beat=0;M.bar++;
+        if($("aOn").checked){
+          var bars=aval("aBars",1,32,4),step=aval("aStep",1,20,4),mx=aval("aMax",40,240,120);
+          if(M.bar%bars===0&&M.bpm<mx)setBpm(Math.min(mx,M.bpm+step));
+        }
+      }
+    }
+  }
+  function vis(){
+    if(!M.run)return;
+    var now=ctx.currentTime,d=$("mDots").children;
+    while(M.q.length&&M.q[0].t<=now){var e=M.q.shift();[].forEach.call(d,function(x,i){x.classList.toggle("on",i===e.b)})}
+    M.raf=requestAnimationFrame(vis);
+  }
+  function startMetro(){
+    if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+    if(ctx.state==="suspended")ctx.resume();
+    try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
+    try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})}catch(e){}
+    M.run=true;M.beat=0;M.bar=0;M.q=[];M.next=ctx.currentTime+.08;
+    sched();M.timer=setInterval(sched,25);vis();
+    $("mGo").textContent="Stop";$("mGo").classList.add("run");
+  }
+  function stopMetro(){
+    if(!M.run)return;
+    M.run=false;clearInterval(M.timer);cancelAnimationFrame(M.raf);
+    try{if(navigator.audioSession)navigator.audioSession.type="auto"}catch(e){}
+    try{if(wl){wl.release();wl=null}}catch(e){}
+    [].forEach.call($("mDots").children,function(x){x.classList.remove("on")});
+    $("mGo").textContent="Start";$("mGo").classList.remove("run");
+  }
+  $("mGo").onclick=function(){if(M.run)stopMetro();else startMetro()};
+  $("mMinus").onclick=function(){setBpm(M.bpm-1)};
+  $("mPlus").onclick=function(){setBpm(M.bpm+1)};
+  $("mSlider").oninput=function(){setBpm(+this.value)};
+  $("mTap").onclick=function(){
+    var t=Date.now();if(tapT.length&&t-tapT[tapT.length-1]>2000)tapT=[];
+    tapT.push(t);if(tapT.length>6)tapT.shift();
+    if(tapT.length>=2)setBpm(60000/((tapT[tapT.length-1]-tapT[0])/(tapT.length-1)));
+  };
+  setBpm(80);buildSigs();buildDots();
+  function view(m){
+    var met=m==="m";
+    $("vT").hidden=met;$("vM").hidden=!met;
+    $("tT").classList.toggle("on",!met);$("tM").classList.toggle("on",met);
+    if(met){if(running)toggleMic()}else{stopMetro();draw()}
+  }
+  $("tT").onclick=function(){view("t")};$("tM").onclick=function(){view("m")};
   show(0);
 })();
 </script>
